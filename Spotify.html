@@ -12,7 +12,7 @@
 :root{color-scheme:dark;--bg:#121212;--el:#2a2a2a;--tx:#fff;--mu:#b3b3b3;--gr:#1ed760;--nav:68px;--mini:64px;--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);box-sizing:border-box}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;margin:0;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 input,textarea{-webkit-user-select:text;user-select:text}
-html,body{height:100%;background:var(--bg);color:var(--tx);font-family:Figtree,-apple-system,"Helvetica Neue",Arial,sans-serif;overflow:hidden;touch-action:pan-x pan-y}
+html,body{height:100%;background:var(--bg);color:var(--tx);font-family:Figtree,-apple-system,"Helvetica Neue",Arial,sans-serif;overflow:hidden;touch-action:pan-x pan-y pinch-zoom}
 body{max-width:520px;margin:0 auto;position:relative}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 svg{width:24px;height:24px;fill:currentColor;flex:none}
@@ -199,9 +199,9 @@ const sniff=b=>b[0]==255&&b[1]==216&&b[2]==255?'image/jpeg':b[0]==137&&b[1]==80&
 const imgType=p=>sniff(p.bytes)||(/^image\/(png|jpe?g|gif|webp|bmp|avif)$/i.test(p.mime)?p.mime.toLowerCase().replace('jpg','jpeg'):null);
 const hash=async u=>{try{return[...new Uint8Array(await crypto.subtle.digest('SHA-256',u))].map(b=>b.toString(16).padStart(2,'0')).join('')}catch(e){let a=2166136261,b=5381;for(let i=0;i<u.length;i++){a=Math.imul(a^u[i],16777619);b=(b*33)^u[i]}return'f'+u.length+'-'+(a>>>0).toString(36)+(b>>>0).toString(36)}};
 const imgInfo=b=>new Promise(r=>{const u=URL.createObjectURL(b),im=new Image;im.onload=()=>{r({w:im.naturalWidth,h:im.naturalHeight});URL.revokeObjectURL(u)};im.onerror=()=>{r(null);URL.revokeObjectURL(u)};im.src=u});
-async function saveArt(p){if(!p)return null;const type=imgType(p);if(!type)return null;const id=await hash(p.bytes);
+async function saveArt(p){if(!p)return null;try{const type=imgType(p);if(!type)return null;const id=await hash(p.bytes);
  if(!ART[id]){const blob=new Blob([p.bytes],{type}),d=await imgInfo(blob);if(!d)return null;ART[id]={id,blob,type,w:d.w,h:d.h};await put('art',ART[id])}
- return id}
+ return id}catch(err){console.warn('Artwork could not be saved',err);return null}}
 const artUrl=id=>ART[id]?(aurl[id]||(aurl[id]=URL.createObjectURL(ART[id].blob))):null;
 /* s.cover is a runtime-only, non-enumerable getter (an object URL created once per image), so it is never written to IndexedDB.
    Tracks imported before this change keep their old stored JPEG data URL in s.cover until they are re-imported. */
@@ -222,7 +222,7 @@ $('#file').onchange=async e=>{
   let old=S.songs.find(x=>x.fingerprint===fingerprint);
   if(!old)for(const candidate of S.songs){if(!candidate.fingerprint&&candidate.blob&&candidate.blob.size===f.size){try{if(await hash(new Uint8Array(await candidate.blob.arrayBuffer()))===fingerprint){old=candidate;candidate.fingerprint=fingerprint;await put('songs',candidate);break}}catch(err){console.warn('Could not verify legacy duplicate',err)}}}
   if(old){/* file already in the library: only refresh its artwork, keep likes, playlists, play counts and edits */
-   const a=await saveArt(m.pic);if(a&&a!==old.artId){setArt(old,a);await put('songs',old);upd++}else same++;continue}
+   const a=await saveArt(m.pic);if(a&&a!==old.artId){setArt(old,a);try{await put('songs',old);upd++}catch(err){failed++;console.error('Could not update song artwork',err)}}else same++;continue}
   const base=f.name.replace(/\.[^.]+$/,''),sp=base.split(' - ');
   const s={id:uid(),title:m.title||(sp.length>1?sp.slice(1).join(' - '):base),artist:m.artist||(sp.length>1?sp[0]:'Unknown artist'),album:m.album||'',dur:await dur(f),blob:f,fingerprint,liked:false,plays:0,playsByYear:{},listenedByYear:{},added:Date.now()};
   const a=await saveArt(m.pic);if(a){s.artId=a;hydrate(s)}
@@ -309,14 +309,15 @@ function premium(){
  <div class="wrap press" style="height:150px" data-a="import"><div><b style="font-size:22px">${S.songs.length} songs stored</b><span class="pill">Import more</span></div></div>
  <div id="stor" class="s" style="margin-top:16px">Checking storage…</div><div class="stor"><i id="sb" style="width:0"></i></div>`}
 function wrapped(){
- const year=String(new Date().getFullYear()),pl=S.songs.filter(s=>(s.playsByYear&&s.playsByYear[year])||(!s.playsByYear&&s.plays));
- const hasExact=pl.some(s=>s.listenedByYear&&s.listenedByYear[year]!==undefined),mins=Math.round(pl.reduce((a,s)=>a+((s.listenedByYear&&s.listenedByYear[year])||(!s.listenedByYear?(s.plays||0)*(s.dur||0):0)),0)/60);
+ const year=String(new Date().getFullYear()),pl=S.songs.filter(s=>s.playsByYear&&s.playsByYear[year]);
+ const mins=Math.round(pl.reduce((a,s)=>a+((s.listenedByYear&&s.listenedByYear[year])||0),0)/60);
  const top=[...pl].sort((a,b)=>((b.playsByYear&&b.playsByYear[year])||b.plays||0)-((a.playsByYear&&a.playsByYear[year])||a.plays||0)).slice(0,5),am={};pl.forEach(s=>am[s.artist]=(am[s.artist]||0)+((s.playsByYear&&s.playsByYear[year])||s.plays||0));
  const ta=Object.entries(am).sort((a,b)=>b[1]-a[1])[0];
  sheet(`<div style="text-align:center"><div class="st" style="color:#a89cff;font-weight:800;font-size:26px">Your 2026 Wrapped</div>
- <div class="st" style="animation-delay:.2s;font-size:64px;font-weight:800;margin:14px 0 0">${mins}</div><div class="s st" style="justify-content:center;animation-delay:.3s">${hasExact?'minutes listened offline':'estimated minutes from legacy play counts'}</div>
+ <div class="st" style="animation-delay:.2s;font-size:64px;font-weight:800;margin:14px 0 0">${mins}</div><div class="s st" style="justify-content:center;animation-delay:.3s">minutes listened offline</div>
+ ${!pl.length?'<div class="s" style="justify-content:center;margin-top:10px;white-space:normal">Listening history tracking starts with your next plays. Older play counts have no dates, so they are not included.</div>':''}
  ${ta?`<div class="st" style="animation-delay:.5s;margin-top:20px"><div class="s" style="justify-content:center">Top artist</div><div style="font-size:24px;font-weight:800">${esc(ta[0])}</div></div>`:''}
- <div style="text-align:left;margin-top:18px">${top.map((s,i)=>`<div class="row st" style="animation-delay:${.6+i*.12}s"><b style="width:18px;color:#1ed760">${i+1}</b><div class="grow"><div class="t">${esc(s.title)}</div><div class="s">${esc(s.artist)} • ${s.plays} plays</div></div></div>`).join('')||'<div class="empty">Play some songs to fill your Wrapped.</div>'}</div></div>`)}
+ <div style="text-align:left;margin-top:18px">${top.map((s,i)=>`<div class="row st" style="animation-delay:${.6+i*.12}s"><b style="width:18px;color:#1ed760">${i+1}</b><div class="grow"><div class="t">${esc(s.title)}</div><div class="s">${esc(s.artist)} • ${(s.playsByYear&&s.playsByYear[year])||0} plays</div></div></div>`).join('')||'<div class="empty">Play some songs to fill your Wrapped.</div>'}</div></div>`)}
 const domc={};
 const dom=src=>domc[src]?Promise.resolve(domc[src]):new Promise(r=>{const im=new Image;im.onload=()=>{const c=document.createElement('canvas');c.width=c.height=24;const x=c.getContext('2d');x.drawImage(im,0,0,24,24);const d=x.getImageData(0,0,24,24).data;let R=0,G=0,B=0,W=0;for(let i=0;i<d.length;i+=4){const w=Math.max(d[i],d[i+1],d[i+2])-Math.min(d[i],d[i+1],d[i+2])+20;R+=d[i]*w;G+=d[i+1]*w;B+=d[i+2]*w;W+=w}R/=W;G/=W;B/=W;const m=Math.max(R,G,B,1),f=m>150?150/m:m<60?60/m:1;domc[src]=[R*f,G*f,B*f].map(Math.round).join(',');r(domc[src])};im.onerror=()=>r('60,60,60');im.src=src});
 function render(keep,anim){
@@ -375,6 +376,8 @@ const A={
  rencol(e){const f=e.dataset.kind,k=e.dataset.key;form('Rename '+f,[['Name',k]],([n])=>{if(!n)return;S.songs.filter(s=>s[f]==k).forEach(s=>{s[f]=n;put('songs',s)});S.stack[S.stack.length-1].key=n;render(true)})}
 };
 function createMenu(){sheet(`<button class="opt" data-a="newpl">${I.mus}<div><div>Playlist</div><div class="s">Build a playlist with your songs</div></div></button><button class="opt" data-a="newartist">${I.usr}<div><div>Artist</div><div class="s">Group songs under a new artist</div></div></button>`)}
+window.addEventListener('pagehide',flushListening);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flushListening()});
 window.addEventListener('unhandledrejection',e=>{console.error('Unhandled app operation',e.reason);toast('An operation failed. Your library may not have been saved.')});
 document.addEventListener('click',e=>{
  const t=e.target.closest('[data-a]');if(!t)return;
