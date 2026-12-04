@@ -109,6 +109,7 @@ label{font-size:13px;color:var(--mu)}
 .srch input{flex:1;border:0;outline:0;font:inherit;font-weight:600;font-size:16px;background:none;color:#000}
 .stor{height:6px;background:#3a3a3a;border-radius:6px;overflow:hidden;margin:10px 0}.stor i{display:block;height:100%;background:var(--gr)}
 .st{animation:in .7s both}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}}
 </style></head>
 <body>
 <div id="main"></div>
@@ -274,7 +275,7 @@ function home(){
  if(!S.songs.length)return `<div class="top"><div class="av">A</div></div><div class="empty"><b>Your music, offline</b>Import songs from your device. Everything plays without internet.<br><br><button class="pill press" data-a="import">Import songs</button></div>`;
  const recent=[...S.songs].sort((a,b)=>(b.last||0)-(a.last||0)).slice(0,10);
  const q=c.slice(0,8).map(x=>`<button class="q press" data-a="open" data-kind="${x.kind}" data-key="${esc(x.key)}">${x.kind=='liked'?`<div class="art liked">${I.heart}</div>`:art(x.name,x.cover,x.kind=='artist'?'rd':'')}<span>${esc(x.name)}</span></button>`).join('');
- return `<div class="top"><div class="av">A</div><div class="chips"><button class="chip on">All</button><button class="chip rb press" data-a="wrapped">Wrapped</button><button class="chip" data-a="tab" data-k="library">Music</button></div></div>
+ return `<div class="top"><div class="av">A</div><div class="chips"><button class="chip on" aria-current="true" disabled>All</button><button class="chip rb press" data-a="wrapped">Wrapped</button><button class="chip" data-a="tab" data-k="library">Music</button></div></div>
  <div class="quick">${q}</div>
  <div class="wrap press" data-a="wrapped"><div><b>Your ${year} Wrapped</b><span>Dive into your year of listening.</span><br><span class="pill">Let’s go</span></div></div>
  <h2>Recently played</h2><div class="shelf">${recent.map(s=>`<button class="card press" data-a="playlist" data-ids="${recent.map(x=>x.id).join(',')}" data-i="${recent.indexOf(s)}">${art(s.title,s.cover)}<div class="t">${esc(s.title)}</div><div class="s">${esc(s.artist)}</div></button>`).join('')}</div>
@@ -325,7 +326,7 @@ function render(keep,anim){
  let h=top?collection(top.kind,top.key):S.tab=='home'?home():S.tab=='search'?search():S.tab=='library'?library():premium();
  m.innerHTML=`<div class="${keep?'':'view'} ${anim||''}">${h}</div>`;if(keep)m.scrollTop=st;
  drawNav();
- const actionNames={like:'Like or unlike song',more:'More song options',pp:'Play or pause',next:'Next song',prev:'Previous song',shufq:'Toggle shuffle',sleep:'Sleep timer',close:'Close player',full:'Open player',back:'Go back',import:'Import audio',grid:'Toggle library layout',wrapped:'Open listening summary'};
+ const actionNames={like:'Like or unlike song',more:'More song options',pp:'Play or pause',next:'Next song',prev:'Previous song',shufq:'Toggle shuffle',sleep:'Sleep timer',close:'Close player',full:'Open player',back:'Go back',import:'Import audio',grid:'Toggle library layout',wrapped:'Open listening summary',colmenu:'Collection options',addpl:'Add to playlist',topl:'Add to playlist',edit:'Edit song details',delsong:'Delete song',newpl:'Create playlist',rename:'Rename playlist',delpl:'Delete playlist',rencol:'Rename collection',pick:'Select song'};
  document.querySelectorAll('button[data-a]:not([aria-label])').forEach(b=>{const label=actionNames[b.dataset.a];if(label)b.setAttribute('aria-label',label)});
  if(top){const cc=col(top.kind,top.key);if(cc&&cc.cover)dom(cc.cover).then(rgb=>{const e=$('#hd');if(e)e.style.background=`linear-gradient(rgb(${rgb}),#121212 420px)`})}
  const q=$('#q');if(q)q.oninput=()=>{S.q=q.value;const p=q.selectionStart;render(true);const n=$('#q');n.focus();n.setSelectionRange(p,p)};
