@@ -29,6 +29,12 @@ jobs:
       - name: Generate native iOS project
         run: npx expo prebuild --platform ios --no-install
 
+      - name: Cache CocoaPods
+        uses: actions/cache@v4
+        with:
+          path: ios/Pods
+          key: pods-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
       - name: Install CocoaPods
         working-directory: ios
         run: pod install
