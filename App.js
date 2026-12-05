@@ -52,7 +52,7 @@ function SpotifyScreen() {
           baseUrl: 'https://spotify-local.app/',
         }}
         originWhitelist={['https://spotify-local.app', 'about:blank']}
-        onShouldStartLoadWithRequest={(request) => request.url === 'about:blank' || request.url.startsWith('https://spotify-local.app/')}
+        onShouldStartLoadWithRequest={(request) => request.url === 'about:blank' || request.url === 'https://spotify-local.app' || request.url.startsWith('https://spotify-local.app/')}
         javaScriptEnabled
         domStorageEnabled
         allowsInlineMediaPlayback
