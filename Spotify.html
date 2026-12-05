@@ -219,18 +219,23 @@ const hydrate=s=>{if(s.artId)Object.defineProperty(s,'cover',{configurable:true,
 function gcArt(id){if(!id||S.songs.some(x=>x.artId===id))return;if(aurl[id])URL.revokeObjectURL(aurl[id]);delete aurl[id];delete ART[id];del('art',id)}
 function setArt(s,id){const prev=s.artId;delete s.cover;s.artId=id;hydrate(s);gcArt(prev)}
 const audioMime=(f)=>{if(f&&f.type&&f.type.startsWith('audio/'))return f.type;const ext=(f&&f.name||'').split('.').pop().toLowerCase();return({mp3:'audio/mpeg',m4a:'audio/mp4',mp4:'audio/mp4',aac:'audio/aac',wav:'audio/wav',flac:'audio/flac',ogg:'audio/ogg',opus:'audio/opus',webm:'audio/webm',aif:'audio/aiff',aiff:'audio/aiff'})[ext]||'audio/mpeg'};
-const blobToDataUrl=b=>new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(fr.result);fr.onerror=()=>rej(fr.error);fr.readAsDataURL(new Blob([b],{type:audioMime(b)}))});
+const getAudioBlob=s=>s&&s.buf?new Blob([s.buf],{type:s.mime||audioMime({name:s.fileName})}):s&&s.blob?new Blob([s.blob],{type:audioMime(s.blob)}):null;
+const blobToDataUrl=(b,name)=>new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(fr.result);fr.onerror=()=>rej(fr.error);fr.readAsDataURL(b instanceof Blob?b:new Blob([b],{type:audioMime({name})}))});
 const dur=f=>new Promise(r=>{let done=0;const u=URL.createObjectURL(new Blob([f],{type:audioMime(f)})),a=new Audio,fin=v=>{if(done)return;done=1;URL.revokeObjectURL(u);r(v)};a.preload='metadata';a.onloadedmetadata=()=>fin(isFinite(a.duration)?a.duration:0);a.onerror=()=>fin(0);setTimeout(()=>fin(0),8000);a.src=u});
 $('#file').onchange=async e=>{
  const fs=[...e.target.files].filter(f=>/^audio\//i.test(f.type)||/\.(mp3|m4a|aac|wav|flac|ogg|opus|wma|aif|aiff|alac|webm)$/i.test(f.name));
  if(!fs.length){e.target.value='';toast('No audio files selected');return}
  let n=0,add=0,upd=0,same=0,fail=0;
  for(const f of fs){toast(`Importing ${++n} of ${fs.length}…`);
-  const m=await id3(await tagBuf(f)),old=S.songs.find(x=>x.blob&&x.blob.name===f.name&&x.blob.size===f.size);
-  if(old){/* file already in the library: only refresh its artwork, keep likes, playlists, play counts and edits */
-   const a=await saveArt(m.pic);if(a&&a!==old.artId){setArt(old,a);await put('songs',old);upd++}else same++;continue}
+  const m=await id3(await tagBuf(f)),old=S.songs.find(x=>(x.fileName||(x.blob&&x.blob.name))===f.name&&(x.fileSize||(x.blob&&x.blob.size))===f.size);
+  if(old){/* file already in the library: upgrade legacy Blob/File to ArrayBuffer if needed, and refresh artwork */
+   let changed=0;
+   if(!old.buf){const buf=await f.arrayBuffer();old.buf=buf;old.mime=audioMime(f);old.fileName=f.name;old.fileSize=f.size;delete old.blob;if(!old.dur)old.dur=await dur(new Blob([buf],{type:old.mime}));changed=1}
+   const a=await saveArt(m.pic);if(a&&a!==old.artId){setArt(old,a);changed=1}
+   if(changed){await put('songs',old);upd++}else same++;continue}
   const base=f.name.replace(/\.[^.]+$/,''),sp=base.split(' - ');
-  const s={id:uid(),title:m.title||(sp.length>1?sp.slice(1).join(' - '):base),artist:m.artist||(sp.length>1?sp[0]:'Unknown artist'),album:m.album||'',dur:await dur(f),blob:f,liked:false,plays:0,added:Date.now()};
+  const mime=audioMime(f),buf=await f.arrayBuffer(),blob=new Blob([buf],{type:mime});
+  const s={id:uid(),title:m.title||(sp.length>1?sp.slice(1).join(' - '):base),artist:m.artist||(sp.length>1?sp[0]:'Unknown artist'),album:m.album||'',dur:await dur(blob),buf,mime,fileName:f.name,fileSize:f.size,liked:false,plays:0,added:Date.now()};
   const a=await saveArt(m.pic);if(a){s.artId=a;hydrate(s)}
   if(!(await put('songs',s))){gcArt(s.artId);fail++;continue}S.songs.push(s);add++}
  e.target.value='';
@@ -241,8 +246,8 @@ function playIds(ids,i=0,shuf=false){S.orig=ids.slice();const cur=ids[i];S.queue
 if(shuf){shuffle(S.queue);S.qi=0;S.shuf=true}else if(S.shuf){S.queue=[cur,...shuffle(ids.filter((_,k)=>k!==i))];S.qi=0}else S.qi=i;
 load(S.queue[S.qi])}
 let loadSeq=0;
-async function load(id){const s=song(id);if(!s)return;const seq=++loadSeq;S.cur=s;if(S.url){if(S.url.startsWith('blob:'))URL.revokeObjectURL(S.url);S.url=null}
- try{S.fb=0;const u=URL.createObjectURL(new Blob([s.blob],{type:audioMime(s.blob)}));S.url=u;au.src=u;au.load();au.play().catch(err=>{if(err&&err.name!=='AbortError')toast('Playback error: '+(err.message||'blocked'))})}catch(err){toast('Cannot load audio')}
+async function load(id){const s=song(id),ab=getAudioBlob(s);if(!ab){toast('Re-import this song to play');return}const seq=++loadSeq;S.cur=s;if(S.url){if(S.url.startsWith('blob:'))URL.revokeObjectURL(S.url);S.url=null}
+ try{S.fb=0;const u=URL.createObjectURL(ab);S.url=u;au.src=u;au.load();au.play().catch(err=>{if(err&&err.name!=='AbortError')toast('Playback error: '+(err.message||'blocked'))})}catch(err){toast('Cannot load audio: '+(err&&err.message||err&&err.name||'error'))}
  s.last=Date.now();S.counted=null;put('songs',s);
  if('mediaSession'in navigator){navigator.mediaSession.metadata=new MediaMetadata({title:s.title,artist:s.artist,album:s.album,artwork:ART[s.artId]?[{src:s.cover,sizes:ART[s.artId].w+'x'+ART[s.artId].h,type:ART[s.artId].type}]:s.cover?[{src:s.cover,type:'image/jpeg'}]:[]});
   navigator.mediaSession.setActionHandler('nexttrack',next);navigator.mediaSession.setActionHandler('previoustrack',prev);navigator.mediaSession.setActionHandler('play',()=>au.play().catch(()=>{}));navigator.mediaSession.setActionHandler('pause',()=>au.pause())}
@@ -252,7 +257,7 @@ const prev=()=>{if(au.currentTime>3){au.currentTime=0;return}if(!S.queue.length)
 const toggle=()=>{au.paused?au.play().catch(()=>{}):au.pause()};
 au.onended=()=>{if(S.sleep&&S.sleep.eot){clearSleep();toast('Sleep timer: playback stopped');return}S.rep?(S.counted=null,au.currentTime=0,au.play().catch(()=>{})):next()};
 au.onloadedmetadata=()=>{if(S.cur&&!S.cur.dur&&isFinite(au.duration)&&au.duration>0){S.cur.dur=au.duration;put('songs',S.cur)}};
-au.onerror=()=>{if(S.cur&&S.url&&S.url.startsWith('blob:')&&!S.fb){S.fb=1;const id=S.cur.id,old=S.url;blobToDataUrl(S.cur.blob).then(u=>{if(!S.cur||S.cur.id!==id)return;S.url=u;au.src=u;URL.revokeObjectURL(old);au.play().catch(()=>{})}).catch(()=>toast('Cannot load audio'))}else if(S.cur)toast('Cannot play this file')};
+au.onerror=()=>{if(S.cur&&S.url&&S.url.startsWith('blob:')&&!S.fb){S.fb=1;const id=S.cur.id,old=S.url,ab=getAudioBlob(S.cur);if(!ab)return toast('Re-import this song to play');blobToDataUrl(ab,S.cur.fileName).then(u=>{if(!S.cur||S.cur.id!==id)return;S.url=u;au.src=u;au.load();URL.revokeObjectURL(old);au.play().catch(()=>{})}).catch(()=>toast('Re-import this song to fix iOS storage'))}else if(S.cur)toast('Cannot play this file')};
 function clearSleep(){if(S.sleep&&S.sleep.t)clearTimeout(S.sleep.t);S.sleep=null;if(S.cur)drawPlayer()}
 function setSleep(min){clearSleep();if(min==='eot')S.sleep={eot:1,label:'End of track'};else S.sleep={label:min>=60?min/60+' hour':min+' minutes',t:setTimeout(()=>{au.pause();S.sleep=null;drawPlayer();toast('Sleep timer: playback stopped')},min*60000)};drawPlayer()}
 au.onplay=au.onpause=()=>{drawPlayer(true);document.querySelectorAll('.trk,#full').forEach(e=>e.classList.toggle('paused',au.paused));const b=$('#colplay');if(b&&b.dataset.cur)b.innerHTML=au.paused?I.play:I.pause};
@@ -383,9 +388,54 @@ else if(qi>=0&&qi<S.qi)S.qi--;S.lists.forEach(l=>{l.ids=l.ids.filter(i=>i!=s.id)
  pick(e){e.classList.toggle('sel')},
  rename(e){const l=S.lists.find(x=>x.id==e.dataset.key);form('Rename playlist',[['Name',l.name]],([n])=>{l.name=n||l.name;put('lists',l);render(true)})},
  delpl(e){S.lists=S.lists.filter(x=>x.id!=e.dataset.key);del('lists',e.dataset.key);closeSheet();S.stack.pop();render()},
- rencol(e){const f=e.dataset.kind,k=e.dataset.key;form('Rename '+f,[['Name',k]],([n])=>{if(!n)return;S.songs.filter(s=>s[f]==k).forEach(s=>{s[f]=n;put('songs',s)});S.stack[S.stack.length-1].key=n;if(S.cur)drawPlayer();render(true)})}
+ rencol(e){const f=e.dataset.kind,k=e.dataset.key;form('Rename '+f,[['Name',k]],([n])=>{if(!n)return;S.songs.filter(s=>s[f]==k).forEach(s=>{s[f]=n;put('songs',s)});S.stack[S.stack.length-1].key=n;if(S.cur)drawPlayer();render(true)})},
+ automatch(){autoMatchArtists()}
 };
-function createMenu(){sheet(`<button class="opt" data-a="newpl">${I.mus}<div><div>Playlist</div><div class="s">Build a playlist with your songs</div></div></button><button class="opt" data-a="newartist">${I.usr}<div><div>Artist</div><div class="s">Group songs under a new artist</div></div></button>`)}
+function autoMatchArtists(){
+ if(!S.songs.length)return toast('Import songs first');
+ const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+ const cmp=s=>norm(s).replace(/\s+/g,'');
+ const stop=new Set(['unknown','unknownartist','feat','ft','featuring','prod','remix','version','official','audio','video','lyrics','lyric','live','edit','mix','vol','part','pt','intro','outro','freestyle','the','and','with','from','for','you','my','your','le','la','les','de','du','des','et','un','une','el','al','mp3','m4a','wav','flac']);
+ const counts={},disp={};
+ const addCand=(raw,fromArt)=>{const n=norm(raw),k=cmp(raw);if(!k||k.length<3||/^\d+$/.test(k)||stop.has(k)||stop.has(n))return;const cur=disp[k];if(!cur||(fromArt&&!cur.fa))disp[k]={name:raw.trim(),norm:n,fa:fromArt};return k};
+ S.songs.forEach(s=>{
+  const seen=new Set();
+  const split=str=>String(str||'').split(/[,&\/;|]+|\b(?:feat\.?|ft\.?|featuring|with|prod\.?\s*by)\b|\s+-\s+|\s*[\(\[\{][^\)\]\}]*[\)\]\}]\s*/i);
+  if(s.artist&&norm(s.artist)!=='unknown artist')split(s.artist).forEach(p=>{const k=addCand(p,1);if(k)seen.add(k)});
+  split(s.title).forEach(p=>{const k=addCand(p,0);if(k)seen.add(k)});
+  norm(s.artist+' '+s.title).split(' ').forEach(w=>{const k=addCand(w,0);if(k&&k.length>=4)seen.add(k)});
+  seen.forEach(k=>counts[k]=(counts[k]||0)+1);
+ });
+ const keys=Object.keys(counts).filter(k=>counts[k]>=2||(disp[k]&&disp[k].fa&&counts[k]>=1)).sort((a,b)=>counts[b]-counts[a]||b.length-a.length);
+ const alias={};
+ keys.forEach(k=>{alias[k]=k});
+ for(const long of keys){
+  for(const short of keys){
+   if(short===long||short.length<3||counts[short]<2)continue;
+   if(long.includes(short)&&counts[short]>=counts[long]){alias[long]=alias[short];break}
+  }
+ }
+ const canon={};
+ keys.forEach(k=>{const root=alias[k];if(!canon[root])canon[root]={key:root,name:disp[root].name,norm:disp[root].norm,count:0};canon[root].count+=counts[k]});
+ const cands=Object.values(canon).sort((a,b)=>b.count-a.count||b.key.length-a.key.length);
+ const changes=[];
+ S.songs.forEach(s=>{
+  const hay=cmp(s.artist+' '+s.title),spaced=' '+norm(s.artist+' '+s.title)+' ',artCmp=cmp(s.artist);
+  let best=null,bestScore=0;
+  for(const c of cands){
+   if(!hay.includes(c.key))continue;
+   let sc=c.count*10+c.key.length;
+   if(spaced.includes(' '+c.norm+' '))sc+=25;
+   if(artCmp.includes(c.key))sc+=15;
+   if(sc>bestScore){bestScore=sc;best=c}
+  }
+  if(best&&s.artist!==best.name)changes.push({s,from:s.artist,to:best.name});
+ });
+ if(!changes.length)return toast('All artists already matched');
+ sheet(`<h2 style="margin-top:0">Auto-match artists (${changes.length})</h2><div style="max-height:50vh;overflow:auto;margin:6px 0 14px">${changes.map((c,i)=>`<button class="opt sel" data-a="pick" data-i="${i}"><div class="grow"><div class="t">${esc(c.s.title)}</div><div class="s">${esc(c.from)} → <b style="color:#1ed760">${esc(c.to)}</b></div></div><span class="ck"></span></button>`).join('')}</div><button class="btn press" id="amok">Apply selected</button>`);
+ $('#amok').onclick=()=>{const sel=[...document.querySelectorAll('#sheet .opt.sel')].map(b=>+b.dataset.i);if(!sel.length)return closeSheet();sel.forEach(i=>{const c=changes[i];c.s.artist=c.to;put('songs',c.s)});closeSheet();toast(`Updated ${sel.length} song${sel.length>1?'s':''}`);if(S.cur)drawPlayer();render(true)};
+}
+function createMenu(){sheet(`<button class="opt" data-a="newpl">${I.mus}<div><div>Playlist</div><div class="s">Build a playlist with your songs</div></div></button><button class="opt" data-a="newartist">${I.usr}<div><div>Artist</div><div class="s">Group songs under a new artist</div></div></button><button class="opt" data-a="automatch">${I.sort}<div><div>Auto-match artists</div><div class="s">Detect repeated artist names in titles &amp; artists</div></div></button>`)}
 document.addEventListener('click',e=>{
  const t=e.target.closest('[data-a]');if(!t)return;
  const a=t.dataset.a;if(t.closest('#sheet')&&['like','import'].includes(a))closeSheet();
