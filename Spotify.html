@@ -314,7 +314,7 @@ function wrapped(){
  const mins=Math.round(pl.reduce((a,s)=>a+((s.listenedByYear&&s.listenedByYear[year])||0),0)/60);
  const top=[...pl].sort((a,b)=>((b.playsByYear&&b.playsByYear[year])||b.plays||0)-((a.playsByYear&&a.playsByYear[year])||a.plays||0)).slice(0,5),am={};pl.forEach(s=>am[s.artist]=(am[s.artist]||0)+((s.playsByYear&&s.playsByYear[year])||s.plays||0));
  const ta=Object.entries(am).sort((a,b)=>b[1]-a[1])[0];
- sheet(`<div style="text-align:center"><div class="st" style="color:#a89cff;font-weight:800;font-size:26px">Your 2026 Wrapped</div>
+ sheet(`<div style="text-align:center"><div class="st" style="color:#a89cff;font-weight:800;font-size:26px">Your ${year} Wrapped</div>
  <div class="st" style="animation-delay:.2s;font-size:64px;font-weight:800;margin:14px 0 0">${mins}</div><div class="s st" style="justify-content:center;animation-delay:.3s">minutes listened offline</div>
  ${!pl.length?'<div class="s" style="justify-content:center;margin-top:10px;white-space:normal">Listening history tracking starts with your next plays. Older play counts have no dates, so they are not included.</div>':''}
  ${ta?`<div class="st" style="animation-delay:.5s;margin-top:20px"><div class="s" style="justify-content:center">Top artist</div><div style="font-size:24px;font-weight:800">${esc(ta[0])}</div></div>`:''}
