@@ -51,7 +51,8 @@ function SpotifyScreen() {
           html: SPOTIFY_HTML,
           baseUrl: 'https://spotify-local.app/',
         }}
-        originWhitelist={['*']}
+        originWhitelist={['https://spotify-local.app', 'about:blank']}
+        onShouldStartLoadWithRequest={(request) => request.url === 'about:blank' || request.url === 'https://spotify-local.app' || request.url.startsWith('https://spotify-local.app/')}
         javaScriptEnabled
         domStorageEnabled
         allowsInlineMediaPlayback
@@ -60,8 +61,6 @@ function SpotifyScreen() {
         contentInsetAdjustmentBehavior="never"
         automaticallyAdjustContentInsets={false}
         scalesPageToFit={false}
-        setBuiltInZoomControls={false}
-        setDisplayZoomControls={false}
         injectedJavaScriptBeforeContentLoaded={insetScript}
         onLoadEnd={() => webViewRef.current?.injectJavaScript(insetScript)}
         bounces={false}
