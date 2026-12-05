@@ -158,7 +158,7 @@ const fmt=t=>{t=Math.max(0,t|0);return(t/60|0)+':'+String(t%60).padStart(2,'0')}
 /* ---------- IndexedDB ---------- */
 const dbp=new Promise((res,rej)=>{const r=indexedDB.open('spotify-offline',2);r.onupgradeneeded=()=>{const d=r.result;['songs','lists','art'].forEach(n=>d.objectStoreNames.contains(n)||d.createObjectStore(n,{keyPath:'id'}))};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
 const tx=async(st,mode,fn)=>{const d=await dbp;return new Promise(ok=>{const t=d.transaction(st,mode),o=t.objectStore(st),r=fn(o);t.oncomplete=()=>ok(r&&r.result);t.onerror=t.onabort=()=>ok(null)})};
-const put=(st,o)=>tx(st,'readwrite',s=>s.put(o)),del=(st,id)=>tx(st,'readwrite',s=>s.delete(id)),all=st=>tx(st,'readonly',s=>s.getAll());
+const put=async(st,o)=>{const result=await tx(st,'readwrite',s=>s.put(o));if(result==null)throw new Error('IndexedDB write failed');return result},del=(st,id)=>tx(st,'readwrite',s=>s.delete(id)),all=st=>tx(st,'readonly',s=>s.getAll());
 /* ---------- helpers ---------- */
 const hue=s=>{let h=0;for(const c of String(s))h=(h*31+c.charCodeAt(0))%360;return h};
 const grad=s=>`linear-gradient(135deg,hsl(${hue(s)} 60% 38%),hsl(${(hue(s)+50)%360} 55% 22%))`;
@@ -225,7 +225,7 @@ $('#file').onchange=async e=>{
   if(old){/* file already in the library: only refresh its artwork, keep likes, playlists, play counts and edits */
    const a=await saveArt(m.pic);if(a&&a!==old.artId){setArt(old,a);try{await put('songs',old);upd++}catch(err){failed++;console.error('Could not update song artwork',err)}}else same++;continue}
   const base=f.name.replace(/\.[^.]+$/,''),sp=base.split(' - ');
-  const s={id:uid(),title:m.title||(sp.length>1?sp.slice(1).join(' - '):base),artist:m.artist||(sp.length>1?sp[0]:'Unknown artist'),album:m.album||'',dur:await dur(f),blob:f,fingerprint,liked:false,plays:0,playsByYear:{},listenedByYear:{},added:Date.now()};
+  const audioBlob=new Blob([buf],{type:audioMime(f)});const s={id:uid(),title:m.title||(sp.length>1?sp.slice(1).join(' - '):base),artist:m.artist||(sp.length>1?sp[0]:'Unknown artist'),album:m.album||'',dur:await dur(audioBlob),blob:audioBlob,fingerprint,liked:false,plays:0,playsByYear:{},listenedByYear:{},added:Date.now()};
   const a=await saveArt(m.pic);if(a){s.artId=a;hydrate(s)}
   try{await put('songs',s);S.songs.push(s);add++}catch(err){failed++;console.error('Song import failed',f.name,err)}}
  e.target.value='';
