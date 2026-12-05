@@ -391,7 +391,7 @@ document.addEventListener('click',e=>{
   S.songs=(await all('songs'))||[];S.lists=(await all('lists'))||[];
   ((await all('art'))||[]).forEach(a=>ART[a.id]=a);S.songs.forEach(x=>hydrate(x));
   S.songs.forEach(s=>{s.plays=s.plays||0});render();
- }catch(err){console.error('Library startup failed',err);$('#main').innerHTML='<div class="empty"><b>Storage unavailable</b>Your music library could not be opened. Check device storage permissions and restart the app.</div>';toast('Could not open your music library')}
+ }catch(err){console.error('Library startup failed',err);const detail=esc((err&&err.name?err.name+': ':'')+(err&&err.message||String(err)));$('#main').innerHTML='<div class="empty"><b>Library startup error</b>'+detail+'<div style="margin-top:12px;font-size:12px">Your local music files have not been intentionally deleted. Please send this error text to support.</div></div>';toast('Library could not be opened')}
 })();
 </script>
 </body></html>
